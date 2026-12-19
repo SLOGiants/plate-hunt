@@ -109,7 +109,7 @@ li.grp{font-weight:600;color:var(--mute);padding:16px 0 4px;border-bottom:0}
 <button class="reset" id="rs">Reset all plates</button>
 <div class="confirm" id="cf"><button id="no">Keep my plates</button><button id="yes">Erase everything</button></div>
 <div class="dlg" id="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dt" aria-describedby="dd" hidden><div class="box"><h2 id="dt"></h2><p id="dd"></p><div class="row2"><button id="dk">Keep it</button><button id="dr">Remove</button></div></div></div>
-<div class="dlg" id="sdlg" role="dialog" aria-modal="true" aria-labelledby="sdt" hidden><div class="box"><h2 id="sdt">Share your map</h2><div class="seg" id="shm" style="margin:0 0 10px"><button data-m="us" aria-pressed="true">US only</button><button data-m="all" aria-pressed="false">US, Canada, Mexico</button></div><img id="shi" alt="Your plate map card"><p>Tap Share, or touch and hold the image to save it.</p><div class="row2"><button id="scl" style="background:var(--off);color:var(--ink)">Close</button><button id="sdl" style="background:var(--off);color:var(--ink)" hidden>Download</button><button id="ssh" style="background:var(--on);color:#1A1400">Share</button></div></div></div>
+<div class="dlg" id="sdlg" role="dialog" aria-modal="true" aria-labelledby="sdt" hidden><div class="box"><h2 id="sdt">Share your map</h2><div class="seg" id="shv" style="margin:0 0 8px"><button data-v="found" aria-pressed="true">Found</button><button data-v="left" aria-pressed="false">Remaining</button></div><div class="seg" id="shm" style="margin:0 0 10px"><button data-m="us" aria-pressed="true">US only</button><button data-m="all" aria-pressed="false">US, Canada, Mexico</button></div><div class="seg" id="shl" style="margin:0 0 10px"><button data-l="on" aria-pressed="true">With list</button><button data-l="off" aria-pressed="false">No list</button></div><img id="shi" alt="Your plate map card"><p>Tap Share, or touch and hold the image to save it.</p><div class="row2"><button id="scl" style="background:var(--off);color:var(--ink)">Close</button><button id="sdl" style="background:var(--off);color:var(--ink)" hidden>Download</button><button id="ssh" style="background:var(--on);color:#1A1400">Share</button></div></div></div>
 <div class="toast" id="t"><span id="tm"></span><button id="tu" hidden>Undo</button></div>
 <canvas id="cv"></canvas>
 <script>
@@ -295,60 +295,87 @@ function zoomer(svg,W,H,zi,zo,zr){
 zoomer(map,975,610,$('zi'),$('zo'),$('zr'));
 /* share card */
 const USR=S.map(s=>s[0]==='DC'?['DC','',s[3]+6,s[4]+4]:[s[0],s[2],0,0]);
-function drawRows(x,rows,ox,oy,s){
+function drawRows(x,rows,ox,oy,s,v){
   x.save();x.translate(ox,oy);x.scale(s,s);x.lineWidth=2.4/s;x.strokeStyle='#0E1F18';
   rows.forEach(([k,d,dx,dy])=>{
-    x.fillStyle=seen[k]?'#F2C230':'#1F362B';
+    x.fillStyle=(v==='left'?!seen[k]:!!seen[k])?'#F2C230':'#1F362B';
     if(d){const p=new Path2D(d);x.fill(p);x.stroke(p)}
     if(dx){x.beginPath();x.arc(dx,dy,9,0,7);x.fill();x.stroke()}
   });
   x.restore();
 }
-function drawCard(mode){
-  const all=mode==='all';
-  const W=1080,H=all?1780:1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
-  const F='"Avenir Next Condensed","Arial Narrow",Arial,sans-serif';
+function drawCard(mode,view,withList){
+  const all=mode==='all',left=view==='left';
   const tot=all?ITEMS.length:51;
   const cc=g=>keysOf(g).filter(k=>seen[k]).length;
   const n=all?cc('us')+cc('ca')+cc('mx'):cc('us');
+  const secs=[];
+  if(withList)[['us','United States'],['ca','Canada'],['mx','Mexico']].forEach(([g,nm])=>{
+    if(g!=='us'&&!all)return;
+    const r=ITEMS.filter(o=>o.g===g&&!seen[o.k]);
+    if(r.length)secs.push([nm,r]);
+  });
+  const cols=3,rowH=42;
+  const listH=secs.length?56+secs.reduce((s,[,r])=>s+76+Math.ceil(r.length/cols)*rowH+24,0):0;
+  const by=all?1590:1120,top=by+(all?230:190);
+  const W=1080,H=secs.length?top+listH+30:(all?1780:1350),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const F='"Avenir Next Condensed","Arial Narrow",Arial,sans-serif';
+  const big=left?tot-n:n;
+  const lab=(nm,g,t)=>nm+' '+(left?(t-cc(g))+' left':cc(g)+' of '+t);
   x.fillStyle='#0E1F18';x.fillRect(0,0,W,H);
   x.fillStyle='#8FA499';x.font='600 44px '+F;x.textAlign='left';x.fillText('Plate Hunt',60,110);
   x.textAlign='right';x.font='500 34px '+F;x.fillText(new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}),1020,110);
   x.textAlign='left';
-  x.fillStyle='#EEF3EC';x.font='700 260px '+F;x.fillText(String(n),60,360);
-  const w=x.measureText(String(n)).width;
-  x.fillStyle='#8FA499';x.font='500 52px '+F;x.fillText('of '+tot+' plates seen',60+w+30,360);
-  drawRows(x,USR,40,440,1000/975);
-  let by=1120;
+  x.fillStyle='#EEF3EC';x.font='700 260px '+F;x.fillText(String(big),60,360);
+  const w=x.measureText(String(big)).width;
+  x.fillStyle='#8FA499';x.font='500 52px '+F;x.fillText('of '+tot+(left?' plates left to find':' plates seen'),60+w+30,360);
+  drawRows(x,USR,40,440,1000/975,view);
   if(all){
     const sc=490/975;
     x.fillStyle='#8FA499';x.font='600 36px '+F;
-    x.fillText('Canada '+cc('ca')+' of 13',60,1090);x.fillText('Mexico '+cc('mx')+' of 32',570,1090);
-    drawRows(x,GEO.ca.r,40,1110,sc);
-    drawRows(x,GEO.mx.r,550,1110+(GEO.ca.H-GEO.mx.H)*sc/2,sc);
-    by=1590;
+    x.fillText(lab('Canada','ca',13),60,1090);x.fillText(lab('Mexico','mx',32),570,1090);
+    drawRows(x,GEO.ca.r,40,1110,sc,view);
+    drawRows(x,GEO.mx.r,550,1110+(GEO.ca.H-GEO.mx.H)*sc/2,sc,view);
   }
-  x.fillStyle='#1F362B';x.fillRect(60,by,960,22);x.fillStyle='#F2C230';x.fillRect(60,by,960*n/tot,22);
-  x.fillStyle='#EEF3EC';x.font='600 48px '+F;x.fillText(tot-n===0?'Every plate found':(tot-n)+' to go',60,by+100);
-  if(all){x.fillStyle='#8FA499';x.font='500 36px '+F;x.fillText('United States '+cc('us')+' of 51',60,by+160)}
+  x.fillStyle='#1F362B';x.fillRect(60,by,960,22);x.fillStyle='#F2C230';x.fillRect(60,by,960*big/tot,22);
+  x.fillStyle='#EEF3EC';x.font='600 48px '+F;
+  x.fillText(tot-n===0?'Every plate found':left?n+' found so far':(tot-n)+' to go',60,by+100);
+  if(all){x.fillStyle='#8FA499';x.font='500 36px '+F;x.fillText(lab('United States','us',51),60,by+160)}
+  if(secs.length){
+    let ly=top;
+    x.fillStyle='#8FA499';x.font='600 36px '+F;x.fillText('Still to find',60,ly+34);ly+=56;
+    secs.forEach(([nm,r])=>{
+      x.fillStyle='#F2C230';x.font='600 38px '+F;x.fillText(nm+': '+r.length+' left',60,ly+40);ly+=76;
+      const rows=Math.ceil(r.length/cols);
+      x.fillStyle='#EEF3EC';
+      r.forEach((o,i)=>{
+        const col=Math.floor(i/rows),row=i%rows;let fs=30;x.font='500 '+fs+'px '+F;
+        while(x.measureText(o.nm).width>300&&fs>16){fs--;x.font='500 '+fs+'px '+F}
+        x.fillText(o.nm,60+col*320,ly+row*rowH+30);
+      });
+      ly+=rows*rowH+24;
+    });
+  }
   return c;
 }
 let cardC=null;
 const cardBlob=()=>new Promise(r=>cardC.toBlob(r,'image/png'));
-let cardMode='us';
-function showCard(){cardC=drawCard(cardMode);$('shi').src=cardC.toDataURL('image/png');document.querySelectorAll('#shm button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===cardMode))}
-$('shb').onclick=()=>{cardMode=scope==='all'?'all':'us';try{showCard();$('sdlg').hidden=false}catch(e){toast('Could not make the card')}};
+let cardMode='us',cardView='found',cardList='on';
+function showCard(){cardC=drawCard(cardMode,cardView,cardList==='on');$('shi').src=cardC.toDataURL('image/png');document.querySelectorAll('#shm button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===cardMode));document.querySelectorAll('#shv button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===cardView));document.querySelectorAll('#shl button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===cardList))}
+$('shb').onclick=()=>{cardMode=scope==='all'?'all':'us';cardView='found';cardList='on';try{showCard();$('sdlg').hidden=false}catch(e){toast('Could not make the card')}};
 $('shm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cardMode=b.dataset.m;try{showCard()}catch(x){toast('Could not make the card')}});
+$('shv').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cardView=b.dataset.v;try{showCard()}catch(x){toast('Could not make the card')}});
+$('shl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cardList=b.dataset.l;try{showCard()}catch(x){toast('Could not make the card')}});
 $('scl').onclick=()=>{$('sdlg').hidden=true};
 $('ssh').onclick=async()=>{
   try{
-    const b=await cardBlob();const f=new File([b],'plate-hunt.png',{type:'image/png'});
+    const b=await cardBlob();const f=new File([b],(cardView==='left'?'plate-hunt-remaining.png':'plate-hunt.png'),{type:'image/png'});
     if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});
     else toast('Touch and hold the image to save it');
   }catch(e){if(!e||e.name!=='AbortError')toast('Touch and hold the image to save it')}
 };
 /* backup */
-const backup=()=>JSON.stringify({app:'plate-hunt',v:7,seen});
+const backup=()=>JSON.stringify({app:'plate-hunt',v:9,seen});
 $('cp').onclick=async()=>{
   const s=backup();$('bk').value=s;
   try{await navigator.clipboard.writeText(s);toast('Backup copied. Paste it in Notes or Messages.')}
@@ -366,7 +393,7 @@ $('rt').onclick=()=>{
 const dlSave=(name,data)=>{const b=data instanceof Blob?data:new Blob([data],{type:'application/json'});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)};
 $('dl').hidden=false;$('sdl').hidden=false;
 $('dl').onclick=()=>dlSave('plate-hunt-backup.json',backup());
-$('sdl').onclick=async()=>{dlSave('plate-hunt.png',await cardBlob())};
+$('sdl').onclick=async()=>{dlSave((cardView==='left'?'plate-hunt-remaining.png':'plate-hunt.png'),await cardBlob())};
 function confetti(n){
   if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
   const cv=$('cv'),x=cv.getContext('2d');cv.width=innerWidth;cv.height=innerHeight;
