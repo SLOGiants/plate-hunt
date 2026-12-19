@@ -109,7 +109,7 @@ li.grp{font-weight:600;color:var(--mute);padding:16px 0 4px;border-bottom:0}
 <button class="reset" id="rs">Reset all plates</button>
 <div class="confirm" id="cf"><button id="no">Keep my plates</button><button id="yes">Erase everything</button></div>
 <div class="dlg" id="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dt" aria-describedby="dd" hidden><div class="box"><h2 id="dt"></h2><p id="dd"></p><div class="row2"><button id="dk">Keep it</button><button id="dr">Remove</button></div></div></div>
-<div class="dlg" id="sdlg" role="dialog" aria-modal="true" aria-labelledby="sdt" hidden><div class="box"><h2 id="sdt">Share your map</h2><img id="shi" alt="Your plate map card"><p>Tap Share, or touch and hold the image to save it.</p><div class="row2"><button id="scl" style="background:var(--off);color:var(--ink)">Close</button><button id="sdl" style="background:var(--off);color:var(--ink)" hidden>Download</button><button id="ssh" style="background:var(--on);color:#1A1400">Share</button></div></div></div>
+<div class="dlg" id="sdlg" role="dialog" aria-modal="true" aria-labelledby="sdt" hidden><div class="box"><h2 id="sdt">Share your map</h2><div class="seg" id="shm" style="margin:0 0 10px"><button data-m="us" aria-pressed="true">US only</button><button data-m="all" aria-pressed="false">US, Canada, Mexico</button></div><img id="shi" alt="Your plate map card"><p>Tap Share, or touch and hold the image to save it.</p><div class="row2"><button id="scl" style="background:var(--off);color:var(--ink)">Close</button><button id="sdl" style="background:var(--off);color:var(--ink)" hidden>Download</button><button id="ssh" style="background:var(--on);color:#1A1400">Share</button></div></div></div>
 <div class="toast" id="t"><span id="tm"></span><button id="tu" hidden>Undo</button></div>
 <canvas id="cv"></canvas>
 <script>
@@ -211,11 +211,11 @@ function paint(){
 }
 const MILE={10:'10 states. Nice start.',25:'Halfway there: 25 states.',40:'40 states. The hard ones are left.',51:'All 50 states and DC. Plate hunt complete.'};
 let tt,undoFn=null;
-function toast(m,u){$('tm').textContent=m;undoFn=u||null;$('tu').hidden=!u;const t=$('t');t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),u?6000:2200)}
+function toast(m,u,lab,ms){$('tm').textContent=m;undoFn=u||null;$('tu').textContent=lab||'Undo';$('tu').hidden=!u;const t=$('t');t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),ms||(u?6000:2200))}
 $('tu').onclick=()=>{if(undoFn){undoFn();undoFn=null}$('t').classList.remove('show')};
 function toggle(a){
   if(seen[a]){askRemove(a);return}
-  seen[a]=today();save();paint();
+  seen[a]=today();save();paint();askPersist();
   const o=I[a];
   const uc=Object.keys(seen).filter(k=>I[k].g==='us').length;
   let msg=o.nm+' spotted';
@@ -294,29 +294,51 @@ function zoomer(svg,W,H,zi,zo,zr){
 }
 zoomer(map,975,610,$('zi'),$('zo'),$('zr'));
 /* share card */
-function drawCard(){
-  const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+const USR=S.map(s=>s[0]==='DC'?['DC','',s[3]+6,s[4]+4]:[s[0],s[2],0,0]);
+function drawRows(x,rows,ox,oy,s){
+  x.save();x.translate(ox,oy);x.scale(s,s);x.lineWidth=2.4/s;x.strokeStyle='#0E1F18';
+  rows.forEach(([k,d,dx,dy])=>{
+    x.fillStyle=seen[k]?'#F2C230':'#1F362B';
+    if(d){const p=new Path2D(d);x.fill(p);x.stroke(p)}
+    if(dx){x.beginPath();x.arc(dx,dy,9,0,7);x.fill();x.stroke()}
+  });
+  x.restore();
+}
+function drawCard(mode){
+  const all=mode==='all';
+  const W=1080,H=all?1780:1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
   const F='"Avenir Next Condensed","Arial Narrow",Arial,sans-serif';
-  const tot=scope==='all'?ITEMS.length:51;
-  const n=Object.keys(seen).filter(inS).length;
+  const tot=all?ITEMS.length:51;
+  const cc=g=>keysOf(g).filter(k=>seen[k]).length;
+  const n=all?cc('us')+cc('ca')+cc('mx'):cc('us');
   x.fillStyle='#0E1F18';x.fillRect(0,0,W,H);
-  x.fillStyle='#8FA499';x.font='600 44px '+F;x.fillText('Plate Hunt',60,110);
+  x.fillStyle='#8FA499';x.font='600 44px '+F;x.textAlign='left';x.fillText('Plate Hunt',60,110);
+  x.textAlign='right';x.font='500 34px '+F;x.fillText(new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}),1020,110);
+  x.textAlign='left';
   x.fillStyle='#EEF3EC';x.font='700 260px '+F;x.fillText(String(n),60,360);
   const w=x.measureText(String(n)).width;
   x.fillStyle='#8FA499';x.font='500 52px '+F;x.fillText('of '+tot+' plates seen',60+w+30,360);
-  x.save();x.translate(40,440);const k=1000/975;x.scale(k,k);x.lineWidth=2.4;x.strokeStyle='#0E1F18';
-  S.forEach(s=>{x.fillStyle=seen[s[0]]?'#F2C230':'#1F362B';if(s[0]==='DC'){x.beginPath();x.arc(s[3]+6,s[4]+4,9,0,7);x.fill();x.stroke()}else{const p=new Path2D(s[2]);x.fill(p);x.stroke(p)}});
-  x.restore();
-  x.fillStyle='#1F362B';x.fillRect(60,1120,960,22);x.fillStyle='#F2C230';x.fillRect(60,1120,960*n/tot,22);
-  x.fillStyle='#EEF3EC';x.font='600 48px '+F;x.fillText(tot-n===0?'Every plate found':(tot-n)+' to go',60,1220);
-  x.fillStyle='#8FA499';x.font='500 40px '+F;
-  if(scope==='all'){const cc=g=>keysOf(g).filter(k=>seen[k]).length;x.fillText('Canada '+cc('ca')+'/13   Mexico '+cc('mx')+'/32',60,1285)}
-  x.font='500 32px '+F;x.textAlign='right';x.fillText(new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}),1020,1285);
+  drawRows(x,USR,40,440,1000/975);
+  let by=1120;
+  if(all){
+    const sc=490/975;
+    x.fillStyle='#8FA499';x.font='600 36px '+F;
+    x.fillText('Canada '+cc('ca')+' of 13',60,1090);x.fillText('Mexico '+cc('mx')+' of 32',570,1090);
+    drawRows(x,GEO.ca.r,40,1110,sc);
+    drawRows(x,GEO.mx.r,550,1110+(GEO.ca.H-GEO.mx.H)*sc/2,sc);
+    by=1590;
+  }
+  x.fillStyle='#1F362B';x.fillRect(60,by,960,22);x.fillStyle='#F2C230';x.fillRect(60,by,960*n/tot,22);
+  x.fillStyle='#EEF3EC';x.font='600 48px '+F;x.fillText(tot-n===0?'Every plate found':(tot-n)+' to go',60,by+100);
+  if(all){x.fillStyle='#8FA499';x.font='500 36px '+F;x.fillText('United States '+cc('us')+' of 51',60,by+160)}
   return c;
 }
 let cardC=null;
 const cardBlob=()=>new Promise(r=>cardC.toBlob(r,'image/png'));
-$('shb').onclick=()=>{try{cardC=drawCard();$('shi').src=cardC.toDataURL('image/png');$('sdlg').hidden=false}catch(e){toast('Could not make the card')}};
+let cardMode='us';
+function showCard(){cardC=drawCard(cardMode);$('shi').src=cardC.toDataURL('image/png');document.querySelectorAll('#shm button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===cardMode))}
+$('shb').onclick=()=>{cardMode=scope==='all'?'all':'us';try{showCard();$('sdlg').hidden=false}catch(e){toast('Could not make the card')}};
+$('shm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cardMode=b.dataset.m;try{showCard()}catch(x){toast('Could not make the card')}});
 $('scl').onclick=()=>{$('sdlg').hidden=true};
 $('ssh').onclick=async()=>{
   try{
@@ -326,7 +348,7 @@ $('ssh').onclick=async()=>{
   }catch(e){if(!e||e.name!=='AbortError')toast('Touch and hold the image to save it')}
 };
 /* backup */
-const backup=()=>JSON.stringify({app:'plate-hunt',v:6,seen});
+const backup=()=>JSON.stringify({app:'plate-hunt',v:7,seen});
 $('cp').onclick=async()=>{
   const s=backup();$('bk').value=s;
   try{await navigator.clipboard.writeText(s);toast('Backup copied. Paste it in Notes or Messages.')}
@@ -358,7 +380,21 @@ function confetti(n){
   })();
 }
 syncSc();paint();
-if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)navigator.serviceWorker.register('sw.js').catch(()=>{});
+function askPersist(){try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}}
+askPersist();
+if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0){
+  const had=!!navigator.serviceWorker.controller;let shown=false,lastCheck=0;
+  const upd=()=>{if(shown)return;shown=true;toast('A new version is ready',()=>location.reload(),'Refresh',20000)};
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)upd()});
+  navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='update')upd()});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden||Date.now()-lastCheck<6e5)return;
+    lastCheck=Date.now();
+    navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{});
+    fetch('index.html',{cache:'no-cache'}).catch(()=>{});
+  });
+}
 </script>
 </body>
 </html>
